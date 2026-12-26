@@ -173,10 +173,7 @@ body.busy .btn,body.busy .x,body.busy .ed{opacity:.6;pointer-events:none}
         <p class="msg" style="margin-top:12px">Para cambiar o borrar un pago, usa sus botones en la lista de pagos.</p>
       </div>
     </div>
-    <form id="fUsd" class="acts" style="display:flex">
-      <label style="width:160px">Dólares por euro<input id="uVal" type="number" min="0.01" step="any" required></label>
-      <button class="btn sec" type="submit" style="align-self:flex-end">Guardar cambio</button>
-    </form>
+    <p class="msg" id="uTxt" style="margin-top:16px"></p>
     <p class="msg" id="aMsg" role="status"></p>
   </section>
 
@@ -229,7 +226,7 @@ function render() {
   $('head').textContent = resto.length
     ? `Te quedan ${eur0(sum(resto))} por cobrar este año y unos ${eur0(sum(sig))} en ${year+1}`
     : `Unos ${eur0(sum(sig))} previstos en ${year+1}`;
-  $('sub').textContent = `Importes brutos, antes de retenciones. Dólares pasados a euros a ${num(BASE.eurusd)} $/€.`;
+  $('sub').textContent = `Importes brutos, antes de retenciones. Dólares pasados a euros a ${num(BASE.eurusd)} $/€${BASE.fechaCambio ? ', cambio del ' + BASE.fechaCambio.split('-').reverse().join('/') : ''}.`;
 
   const nx = futuros[0];
   if (nx) {
@@ -287,7 +284,7 @@ function render() {
   sel.innerHTML = empresas.map(e => `<option>${esc(e)}</option>`).join('');
   if (empresas.includes(prev)) sel.value = prev;
 
-  $('uVal').value = BASE.eurusd;
+  $('uTxt').textContent = `Cambio del dólar: ${num(BASE.eurusd)} $ por euro. ${BASE.fechaCambio ? 'Se actualiza solo una vez al día. Última vez: ' + BASE.fechaCambio.split('-').reverse().join('/') + '.' : 'Aún no se ha podido actualizar.'}`;
   $('foot').textContent = 'Los pagos con fecha pasada se muestran como pagados. "Estimado" significa que la empresa aún no lo ha anunciado.';
 }
 
@@ -453,7 +450,6 @@ $('fEmp').addEventListener('submit', async e => {
   const nom = $('eNom').value.trim(), f = e.target; if (!nom) return;
   if (await guardar({accion:'empresaNueva', empresa:nom, acciones:Math.max(0, Number($('eAcc').value) || 0)}, `Añadida ${nom}. Ahora puedes añadir sus pagos.`)) { f.reset(); if (!editando) $('pEmp').value = nom; }
 });
-$('fUsd').addEventListener('submit', e => { e.preventDefault(); guardar({accion:'cambio', eurusd:Number($('uVal').value)}, 'Cambio de divisa guardado.'); });
 
 // ---------- Registro ----------
 let LOG = [];
