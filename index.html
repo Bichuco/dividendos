@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendario de dividendos</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#20252a);--ink:light-dark(#0b0d0f,#eef1f3);
+--mute:light-dark(#4d5862,#9aa6b0);--line:light-dark(#b9c2ca,#323940);--red:#e8251a;
+--conf:light-dark(#0b0d0f,#eef1f3);--apro:light-dark(#5b6670,#8a96a0);--est:light-dark(#9aa6b0,#4a545d);--pag:light-dark(#c3cbd2,#2c333a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px);max-width:20ch}
+h2{font-size:24px;margin-bottom:14px}
+main{max-width:1240px;margin:0 auto;padding:28px 18px 48px}
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:stretch}
+.sub{color:var(--mute);margin:12px 0 22px}
+.panel{background:var(--panel);border-radius:6px;padding:20px}
+.dial{background:var(--ink);color:var(--bg);border-radius:6px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.dial .lab{font-size:14px;opacity:.75}
+.dial .big{font-size:clamp(40px,6vw,64px)}
+.dial .nx{border-top:1px solid color-mix(in srgb,var(--bg) 30%,transparent);padding-top:14px}
+.dial .nx b{color:var(--red);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.kpi{background:var(--panel);border-radius:6px;padding:14px 16px}
+.kpi .big{font-size:30px;margin-top:4px}
+.kpi span{font-size:14px;color:var(--mute)}
+.chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;height:250px;align-items:end;margin-top:8px}
+.col{display:flex;flex-direction:column;justify-content:flex-end;height:100%;position:relative}
+.col .v{font-size:13px;text-align:center;color:var(--mute);margin-bottom:4px;white-space:nowrap}
+.seg{width:100%}
+.seg:first-of-type{border-radius:3px 3px 0 0}
+.col .m{font-size:13px;text-align:center;color:var(--mute);margin-top:6px;border-top:1px solid var(--line);padding-top:4px}
+.col.now .m{color:var(--red);font-weight:600}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-top:14px}
+.leg i,.st i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.c-Confirmado{background:var(--conf)}.c-Aprobado{background:var(--apro)}.c-Estimado{background:var(--est)}.c-Pagado{background:var(--pag)}
+.list{margin-top:18px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tabs button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.month{margin-top:18px}
+.month h3{font:600 15px Inter,sans-serif;color:var(--mute);margin:0 0 6px;}
+.row{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--panel);border-radius:6px;padding:12px 16px;margin-bottom:6px;border-left:4px solid transparent}
+.row.next{border-left-color:var(--red)}
+.row.off{opacity:.55}
+.row.off .amt{text-decoration:line-through}
+.day{font-family:"Inter Tight",sans-serif;font-weight:700;font-size:26px;line-height:1}
+.day small{display:block;font:500 13px Inter,sans-serif;color:var(--mute);margin-top:2px}
+.who{font-weight:600}
+.what{font-size:14px;color:var(--mute)}
+.note{font-size:14px;margin-top:3px}
+.amt{font-family:"Inter Tight",sans-serif;font-weight:700;font-size:22px;text-align:right;white-space:nowrap}
+.st{font-size:13px;color:var(--mute);text-align:right;white-space:nowrap}
+.foot{font-size:14px;color:var(--mute);margin-top:28px}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:minmax(0,1fr)}.chart{gap:3px;height:200px}.col .v{font-size:11px}.row{grid-template-columns:50px minmax(0,1fr);}.row .r{grid-column:2;display:flex;justify-content:space-between;align-items:baseline}.amt,.st{text-align:left}}
+@media(prefers-reduced-motion:no-preference){.seg{transition:height .3s}}
+.cart{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px}
+.hold{display:grid;grid-template-columns:minmax(0,1fr) 110px 44px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.hold:last-child{border-bottom:0}
+.hold small{display:block;color:var(--red);font-size:13px}
+input,select{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);width:100%}
+input:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+form label{font-size:14px;color:var(--mute);display:flex;flex-direction:column;gap:3px}
+form .w{grid-column:1/-1}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border-radius:4px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.sec{background:transparent;color:var(--ink);border-color:var(--line)}
+.x{min-height:44px;width:44px;border-radius:4px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:20px;cursor:pointer}
+.x:hover{border-color:var(--red);color:var(--red)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+.msg{font-size:14px;color:var(--mute)}
+textarea{width:100%;height:160px;font:13px ui-monospace,monospace;margin-top:10px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px}
+@media(max-width:760px){.cart{grid-template-columns:minmax(0,1fr)}form{grid-template-columns:minmax(0,1fr)}}
+[hidden]{display:none!important}
+.login{max-width:480px;margin:8vh auto 0}
+.login form{grid-template-columns:minmax(0,1fr);margin-top:16px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:18px}
+.bar .acts{margin-top:0}
+.msg.bad{color:var(--red);font-weight:600}
+.aviso{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px;border-left:4px solid var(--red)}
+.ed{font:inherit;font-size:14px;min-height:44px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.row .bts{margin-top:6px;display:flex;gap:6px;justify-content:flex-end}
+.log{border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.log:last-child{border-bottom:0}
+body.busy .btn,body.busy .x,body.busy .ed{opacity:.6;pointer-events:none}
+@media(max-width:760px){.row .r{flex-wrap:wrap;gap:4px 10px}.row .bts{width:100%;justify-content:flex-start}}
+</style>
+</head>
+<body>
+<main>
+  <section class="panel login" id="cfg" hidden>
+    <h1 style="font-size:32px">Calendario de dividendos</h1>
+    <form id="fCfg">
+      <label id="lUrl">Dirección del servidor<input id="cUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+      <label>Tu nombre<input id="cNom" autocomplete="name" required maxlength="60"></label>
+      <label>Clave<input id="cClave" type="password" autocomplete="current-password" required></label>
+      <div class="acts" style="margin-top:4px"><button class="btn" type="submit">Entrar</button><button class="btn sec" type="button" id="cVolver" hidden>Volver</button></div>
+    </form>
+    <p class="msg" id="cMsg" role="status"></p>
+    <p class="msg">Se quedan guardados en este navegador. Cada entrada y cada cambio se apuntan con tu nombre, la hora, el dispositivo, la IP y la ciudad aproximada. La ciudad se consulta en geojs.io.</p>
+  </section>
+
+  <section class="panel" id="logView" hidden>
+    <div class="bar"><h2 style="margin:0">Registro de actividad</h2><button class="btn sec" type="button" id="lVolver">Volver</button></div>
+    <label class="msg">Buscar<input id="lBusca" autocomplete="off" placeholder="Nombre, acción, empresa, ciudad…"></label>
+    <p class="msg" id="lInfo" role="status"></p>
+    <div id="logRows"></div>
+  </section>
+
+  <div id="app" hidden>
+  <div class="bar"><span class="msg" id="estado" role="status"></span><div class="acts">
+    <button class="btn sec" type="button" id="bAct">Actualizar</button>
+    <button class="btn sec" type="button" id="bLog">Registro</button>
+    <button class="btn sec" type="button" id="bCfg">Nombre y clave</button></div></div>
+  <div class="panel aviso" id="aviso" hidden><span id="avTxt"></span><button class="btn" type="button" id="avSi">Pasarlos a la hoja</button><button class="btn sec" type="button" id="avNo">Descartarlos</button></div>
+  <div class="top">
+    <div>
+      <h1 id="head">Calendario de dividendos</h1>
+      <p class="sub" id="sub">Importes brutos, antes de retenciones.</p>
+      <div class="panel">
+        <h2 id="ctitle">Cobros por mes</h2>
+        <div class="chart" id="chart"></div>
+        <div class="leg" id="leg"></div>
+      </div>
+    </div>
+    <div class="dial">
+      <div><div class="lab">Próximo cobro</div><div class="big" id="nAmt">—</div><div id="nWho"></div></div>
+      <div class="nx" id="nAfter"></div>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section class="list">
+    <h2 style="margin-top:30px">Todos los pagos</h2>
+    <div class="tabs" id="tabs"></div>
+    <div id="rows"></div>
+  </section>
+
+  <section>
+    <h2 style="margin-top:34px">Mi cartera</h2>
+    <p class="msg">Los cambios se guardan en tu hoja de Google y se ven en todos tus dispositivos.</p>
+    <div class="cart">
+      <div class="panel">
+        <h2 style="font-size:19px">Acciones que tengo</h2>
+        <div id="holds"></div>
+        <form id="fEmp" style="margin-top:16px">
+          <label>Empresa nueva<input id="eNom" required autocomplete="off" placeholder="Por ejemplo, Iberdrola"></label>
+          <label>Acciones<input id="eAcc" type="number" min="0" step="any" required></label>
+          <div class="w"><button class="btn" type="submit">Añadir empresa</button></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2 style="font-size:19px" id="pTit">Añadir un pago</h2>
+        <form id="fPago">
+          <label>Empresa<select id="pEmp" required></select></label>
+          <label>Fecha de pago<input id="pFec" type="date" required></label>
+          <label>Bruto por acción<input id="pBpa" type="number" min="0" step="any" required></label>
+          <label>Divisa<select id="pDiv"><option>EUR</option><option>USD</option></select></label>
+          <label>Estado<select id="pEst"><option>Estimado</option><option>Aprobado</option><option>Confirmado</option><option>Pagado</option></select></label>
+          <label>Concepto<input id="pCon" autocomplete="off" placeholder="Dividendo a cuenta 2026"></label>
+          <label class="w">Nota<input id="pNot" autocomplete="off"></label>
+          <div class="w acts" style="margin-top:0"><button class="btn" type="submit" id="pBtn">Añadir pago</button><button class="btn sec" type="button" id="pCan" hidden>Cancelar</button></div>
+        </form>
+        <p class="msg" style="margin-top:12px">Para cambiar o borrar un pago, usa sus botones en la lista de pagos.</p>
+      </div>
+    </div>
+    <form id="fUsd" class="acts" style="display:flex">
+      <label style="width:160px">Dólares por euro<input id="uVal" type="number" min="0.01" step="any" required></label>
+      <button class="btn sec" type="submit" style="align-self:flex-end">Guardar cambio</button>
+    </form>
+    <p class="msg" id="aMsg" role="status"></p>
+  </section>
+
+  <p class="foot" id="foot"></p>
+  </div>
+</main>
+
+<script>
+{
+// Dirección de la aplicación web de Apps Script. Si está vacía, se pide al entrar.
+const SERVIDOR = 'https://script.google.com/macros/s/AKfycby-YF61bvU4gUOgxxRNRyxnHgd2rWJxdo3DGsjokvRQLYWtgX0SbohFljBGiQmur8apsg/exec';
+let BASE = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => n.toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+const eur0 = n => n.toLocaleString('es-ES',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+const num = n => String(n).replace('.',',');
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const t = new Date(); const today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+const year = today.getFullYear();
+const ESTADOS = ['Pagado','Confirmado','Aprobado','Estimado'];
+const ETQ = {Pagado:'Pagado',Confirmado:'Confirmado',Aprobado:'Aprobado (fecha aprox.)',Estimado:'Estimado'};
+const MES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const sum = a => a.reduce((s,p) => s + p.imp, 0);
+
+const store = {
+  get(k) { try { return localStorage.getItem(k) || ''; } catch(e) { return ''; } },
+  set(k,v) { try { localStorage.setItem(k, v); } catch(e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch(e) {} }
+};
+const nuevoId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('');
+
+let filtro = 'Próximos';
+try { filtro = localStorage.getItem('div-filtro') || filtro; } catch(e) {}
+
+function render() {
+  const CART = BASE.cartera;
+  const acc = Object.fromEntries(CART.map(c => [c.empresa, Number(c.acciones) || 0]));
+  const P = BASE.pagos.map(p => {
+    const f = parse(p.fecha), a = acc[p.empresa] ?? 0;
+    const imp = p.divisa === 'USD' ? p.bpa * a / BASE.eurusd : p.bpa * a;
+    const estado = (f < today && p.estado !== 'Pagado') ? 'Pagado' : p.estado;
+    return {...p, f, imp, a, estado, cuenta: !p.excluir && a > 0};
+  }).sort((x,y) => x.f - y.f);
+
+  const futuros = P.filter(p => p.cuenta && p.f >= today);
+  const resto = futuros.filter(p => p.f.getFullYear() === year);
+  const sig = P.filter(p => p.cuenta && p.f.getFullYear() === year + 1);
+
+  $('head').textContent = resto.length
+    ? `Te quedan ${eur0(sum(resto))} por cobrar este año y unos ${eur0(sum(sig))} en ${year+1}`
+    : `Unos ${eur0(sum(sig))} previstos en ${year+1}`;
+  $('sub').textContent = `Importes brutos, antes de retenciones. Dólares pasados a euros a ${num(BASE.eurusd)} $/€.`;
+
+  const nx = futuros[0];
+  if (nx) {
+    $('nAmt').textContent = eur(nx.imp);
+    $('nWho').textContent = `${nx.empresa} · ${nx.f.getDate()} ${MES[nx.f.getMonth()]} ${nx.f.getFullYear()} · ${ETQ[nx.estado]}`;
+    const dias = Math.round((nx.f - today) / 864e5);
+    const tras = futuros.slice(1,3).map(p => `${esc(p.empresa)} <b>${eur(p.imp)}</b> el ${p.f.getDate()} ${MES[p.f.getMonth()]}`).join('<br>');
+    $('nAfter').innerHTML = `${dias === 0 ? 'Es hoy' : dias === 1 ? 'Falta 1 día' : 'Faltan ' + dias + ' días'}.<br>Después: ${tras || '—'}`;
+  } else { $('nAmt').textContent = '—'; $('nWho').textContent = ''; $('nAfter').textContent = ''; }
+
+  const conf = sig.filter(p => p.estado !== 'Estimado');
+  $('kpis').innerHTML = [
+    [`Pendiente ${year}`, eur(sum(resto)), `${resto.length} pagos`],
+    [`Previsto ${year+1}`, eur(sum(sig)), `${sig.length} pagos`],
+    [`${year+1} ya asegurado`, eur(sum(conf)), `confirmado o aprobado, ${sum(sig) ? Math.round(sum(conf)/sum(sig)*100) : 0} %`]
+  ].map(([l,v,s]) => `<div class="kpi"><span>${l}</span><div class="big">${v}</div><span>${s}</span></div>`).join('');
+
+  const meses = Array.from({length:12}, (_,i) => new Date(year, today.getMonth()+i, 1));
+  $('ctitle').textContent = 'Cobros en los próximos 12 meses';
+  const porMes = meses.map(m => P.filter(p => p.cuenta && p.f.getFullYear()===m.getFullYear() && p.f.getMonth()===m.getMonth()));
+  const max = Math.max(1, ...porMes.map(sum));
+  $('chart').innerHTML = porMes.map((ps,i) => {
+    const tot = sum(ps);
+    const segs = ESTADOS.map(e => { const v = sum(ps.filter(p => p.estado===e)); return v ? `<div class="seg c-${e}" style="height:${v/max*82}%" title="${e}: ${eur(v)}"></div>` : ''; }).join('');
+    return `<div class="col${i===0?' now':''}"><div class="v">${tot ? Math.round(tot)+' €' : ''}</div>${segs}<div class="m">${MES[meses[i].getMonth()]}</div></div>`;
+  }).join('');
+  $('leg').innerHTML = ESTADOS.map(e => `<span><i class="c-${e}"></i>${ETQ[e]}</span>`).join('');
+
+  // lista
+  const empresas = CART.map(c => c.empresa).sort();
+  const opciones = ['Próximos','Todos', ...empresas];
+  if (!opciones.includes(filtro)) filtro = 'Próximos';
+  $('tabs').innerHTML = opciones.map(o => `<button type="button" data-f="${esc(o)}" aria-pressed="${o===filtro}">${esc(o)}</button>`).join('');
+  const ps = P.filter(p => filtro==='Todos' ? true : filtro==='Próximos' ? p.f >= today : p.empresa===filtro);
+  const grupos = {};
+  ps.forEach(p => { const k = p.f.getFullYear()+'-'+p.f.getMonth(); (grupos[k] ||= []).push(p); });
+  $('rows').innerHTML = Object.values(grupos).map(g => {
+    const nm = g[0].f.toLocaleDateString('es-ES',{month:'long',year:'numeric'});
+    return `<div class="month"><h3>${nm[0].toUpperCase()+nm.slice(1)} · ${eur(sum(g.filter(p=>p.cuenta)))}</h3>${g.map(p => `
+      <div class="row${p===nx?' next':''}${p.cuenta?'':' off'}">
+        <div class="day">${p.f.getDate()}<small>${MES[p.f.getMonth()]}</small></div>
+        <div><div class="who">${esc(p.empresa)}</div><div class="what">${esc(p.concepto)} · ${esc(num(p.bpa))} ${p.divisa==='USD'?'$':'€'} × ${esc(num(p.a))} acc.</div>${p.nota?`<div class="note">${esc(p.nota)}</div>`:''}${p.a ? '' : '<div class="note">No tienes acciones de esta empresa</div>'}</div>
+        <div class="r"><div class="amt">${eur(p.imp)}</div><div class="st"><i class="c-${p.estado}"></i>${ETQ[p.estado]}</div><div class="bts"><button class="ed" type="button" data-edita="${esc(p.id)}">Editar</button><button class="x" type="button" data-borra="${esc(p.id)}" aria-label="Borrar este pago">×</button></div></div>
+      </div>`).join('')}</div>`;
+  }).join('') || '<p>No hay pagos.</p>';
+
+  // cartera
+  $('holds').innerHTML = CART.map(c => `
+    <div class="hold">
+      <div>${esc(c.empresa)}</div>
+      <input type="number" min="0" step="any" value="${esc(c.acciones)}" data-emp="${esc(c.empresa)}" aria-label="Acciones de ${esc(c.empresa)}">
+      <button class="x" type="button" data-quita="${esc(c.empresa)}" aria-label="Quitar ${esc(c.empresa)}">×</button>
+    </div>`).join('');
+  const sel = $('pEmp'), prev = sel.value;
+  sel.innerHTML = empresas.map(e => `<option>${esc(e)}</option>`).join('');
+  if (empresas.includes(prev)) sel.value = prev;
+
+  $('uVal').value = BASE.eurusd;
+  $('foot').textContent = 'Los pagos con fecha pasada se muestran como pagados. "Estimado" significa que la empresa aún no lo ha anunciado.';
+}
+
+// eventos
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  filtro = b.dataset.f; try { localStorage.setItem('div-filtro', filtro); } catch(err) {}
+  render();
+});
+// ---------- Servidor ----------
+const ERR = {
+  clave: 'La clave no es correcta.', 'sin-clave': 'Falta poner la propiedad CLAVE en Apps Script.',
+  cambiado: 'Eso ya no está en la hoja: puede que se haya cambiado desde otro dispositivo.', existe: 'Esa empresa ya está en la cartera.',
+  datos: 'Falta algún dato o no es válido.', ocupado: 'La hoja está ocupada. Prueba otra vez.', servidor: 'La hoja ha dado un error.',
+  red: 'No se ha podido conectar. Comprueba la conexión a internet.'
+};
+function dispositivo() {
+  const ua = navigator.userAgent;
+  const so = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Otro';
+  const nav = /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /EdgA?\/|EdgiOS/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+  let id = store.get('div-disp'); if (!id) { id = nuevoId().slice(0,4); store.set('div-disp', id); }
+  return `${so} · ${nav} · ${id}`;
+}
+// Ciudad aproximada según la IP. Si el servicio no responde, queda la zona horaria.
+let lugarP;
+const lugar = () => lugarP ||= (async () => {
+  let zona = ''; try { zona = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch(e) {}
+  try {
+    const j = await (await fetch('https://get.geojs.io/v1/ip/geo.json', {signal: AbortSignal.timeout(3000)})).json();
+    return [[j.city, j.region, j.country].filter(Boolean).join(', ') || zona, j.ip && 'IP ' + j.ip].filter(Boolean).join(' · ');
+  } catch(e) { return zona ? 'Zona horaria ' + zona : ''; }
+})();
+async function llamar(cuerpo, cred) {
+  const url = SERVIDOR || (cred ? cred.url : store.get('div-url'));
+  let j;
+  try {
+    const r = await fetch(url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body: JSON.stringify({...cuerpo, clave: cred ? cred.clave : store.get('div-clave'), quien: cred ? cred.quien : store.get('div-nombre'), lugar: await lugar(), disp: dispositivo()})});
+    j = await r.json();
+  } catch(e) { throw new Error('red'); }
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+const textoError = e => ERR[e.message] || ERR.servidor;
+const estado = (t, mal) => { $('estado').textContent = t; $('estado').classList.toggle('bad', !!mal); };
+const aviso = (t, mal) => { $('aMsg').textContent = t; $('aMsg').classList.toggle('bad', !!mal); };
+const hora = () => new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+let ocupado = false;
+const ocupar = v => { ocupado = v; document.body.classList.toggle('busy', v); };
+
+function ver(v) {
+  for (const id of ['cfg','logView','app']) $(id).hidden = id !== v;
+  if (v === 'cfg') {
+    $('lUrl').hidden = !!SERVIDOR; $('cUrl').required = !SERVIDOR;
+    $('cUrl').value = store.get('div-url'); $('cNom').value = store.get('div-nombre'); $('cClave').value = '';
+    $('cVolver').hidden = !BASE;
+  }
+  scrollTo(0,0);
+}
+function recibir(d) {
+  BASE = d; store.set('div-cache', JSON.stringify(d)); render(); pendientes();
+}
+async function cargar(entrada) {
+  if (ocupado) return;
+  ocupar(true); estado('Actualizando…');
+  try { recibir(await llamar({accion:'datos', entrada})); estado('Actualizado a las ' + hora()); }
+  catch(e) {
+    if (e.message === 'clave') { store.del('div-clave'); store.del('div-cache'); BASE = null; ver('cfg'); $('cMsg').textContent = textoError(e); }
+    else if (!BASE) { ver('cfg'); $('cMsg').textContent = textoError(e); }
+    else estado(textoError(e) + ' Se muestran los últimos datos.', true);
+  }
+  ocupar(false);
+}
+// Manda un cambio a la hoja. Devuelve true solo si la hoja lo ha guardado.
+async function guardar(cuerpo, ok) {
+  if (ocupado) { render(); return false; }
+  ocupar(true); estado('Guardando…'); aviso('Guardando…');
+  let bien = false;
+  try { recibir(await llamar(cuerpo)); estado('Guardado a las ' + hora()); aviso(ok); bien = true; }
+  catch(e) { render(); const t = 'No se ha guardado. ' + textoError(e); estado(t, true); aviso(t, true); }
+  ocupar(false);
+  return bien;
+}
+
+// ---------- Cambios que quedaron solo en este navegador (versión anterior de la web) ----------
+const VIEJO = 'div-cambios-v1';
+function viejos() {
+  try {
+    const c = {acciones:{}, nuevas:[], pagos:[], ...JSON.parse(store.get(VIEJO) || '{}')};
+    return Object.keys(c.acciones).length + c.nuevas.length + c.pagos.length ? c : null;
+  } catch(e) { return null; }
+}
+function pendientes() {
+  const c = viejos(); $('aviso').hidden = !c;
+  if (c) $('avTxt').textContent = 'Este navegador tiene cambios de la versión anterior que no están en la hoja: ' + [
+    ...c.nuevas.map(n => 'empresa ' + n.empresa), ...Object.entries(c.acciones).map(([e,n]) => `${e} con ${num(n)} acciones`),
+    ...c.pagos.map(p => `pago de ${p.empresa} del ${p.fecha.split('-').reverse().join('/')}`)].join(', ') + '.';
+}
+$('avSi').addEventListener('click', async () => {
+  const c = viejos(); if (!c) return;
+  const apuntar = () => store.set(VIEJO, JSON.stringify(c));
+  c.pagos.forEach(p => p.id ||= nuevoId()); apuntar();
+  while (c.nuevas.length) {
+    const n = c.nuevas[0], esta = BASE.cartera.some(x => x.empresa.toLowerCase() === n.empresa.toLowerCase());
+    if (!esta && !await guardar({accion:'empresaNueva', empresa:n.empresa, acciones:n.acciones}, 'Guardado.')) return;
+    c.nuevas.shift(); apuntar();
+  }
+  for (const [empresa, acciones] of Object.entries(c.acciones)) {
+    if (!await guardar({accion:'acciones', empresa, acciones}, 'Guardado.')) return;
+    delete c.acciones[empresa]; apuntar();
+  }
+  while (c.pagos.length) {
+    if (!await guardar({accion:'pagoGuardar', nuevo:true, pago:c.pagos[0]}, 'Guardado.')) return;
+    c.pagos.shift(); apuntar();
+  }
+  store.del(VIEJO); pendientes(); estado('Tus cambios ya están en la hoja.');
+});
+$('avNo').addEventListener('click', () => { if (confirm('¿Descartar los cambios que solo están en este navegador?')) { store.del(VIEJO); pendientes(); } });
+
+// ---------- Pagos ----------
+let editando = null;
+function finEdicion() {
+  editando = null; $('fPago').reset(); $('pTit').textContent = 'Añadir un pago'; $('pBtn').textContent = 'Añadir pago'; $('pCan').hidden = true;
+}
+$('pCan').addEventListener('click', finEdicion);
+$('rows').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || ocupado) return;
+  const p = BASE.pagos.find(x => x.id === (b.dataset.borra || b.dataset.edita)); if (!p) return;
+  if (b.dataset.borra) {
+    if (!confirm(`¿Borrar el pago de ${p.empresa} del ${p.fecha.split('-').reverse().join('/')}?`)) return;
+    if (editando && editando.id === p.id) finEdicion();
+    guardar({accion:'pagoBorrar', id:p.id}, 'Pago borrado.');
+    return;
+  }
+  if (!BASE.cartera.some(c => c.empresa === p.empresa)) { estado(`${p.empresa} no está en tu cartera. Añádela para poder editar sus pagos.`, true); scrollTo(0,0); return; }
+  editando = p;
+  for (const [id,k] of [['pEmp','empresa'],['pFec','fecha'],['pBpa','bpa'],['pDiv','divisa'],['pEst','estado'],['pCon','concepto'],['pNot','nota']]) $(id).value = p[k];
+  $('pTit').textContent = 'Editar pago de ' + p.empresa; $('pBtn').textContent = 'Guardar cambios'; $('pCan').hidden = false; aviso('');
+  $('pTit').scrollIntoView({block:'start'});
+});
+let idPago = nuevoId();
+$('fPago').addEventListener('submit', async e => {
+  e.preventDefault();
+  const p = {id: editando ? editando.id : idPago, fecha:$('pFec').value, empresa:$('pEmp').value, estado:$('pEst').value, concepto:$('pCon').value.trim() || 'Dividendo',
+    bpa:Number($('pBpa').value), divisa:$('pDiv').value, nota:$('pNot').value.trim(), excluir: !!(editando && editando.excluir)};
+  if (!p.fecha || !p.empresa || !(p.bpa > 0)) { aviso('Pon la fecha y un importe por acción mayor que cero.', true); return; }
+  if (await guardar({accion:'pagoGuardar', nuevo:!editando, pago:p}, `Pago de ${p.empresa} guardado.`)) { if (!editando) idPago = nuevoId(); finEdicion(); }
+});
+
+// ---------- Cartera ----------
+$('holds').addEventListener('change', e => {
+  const i = e.target.closest('[data-emp]'); if (!i) return;
+  if (i.value === '' || !(Number(i.value) >= 0)) { render(); aviso('Escribe un número de acciones válido.', true); return; }
+  guardar({accion:'acciones', empresa:i.dataset.emp, acciones:Number(i.value)}, `Acciones de ${i.dataset.emp} guardadas.`);
+});
+$('holds').addEventListener('click', e => {
+  const b = e.target.closest('[data-quita]'); if (!b || ocupado) return;
+  const emp = b.dataset.quita, n = BASE.pagos.filter(p => p.empresa === emp).length;
+  if (confirm(`¿Quitar ${emp}${n ? ` y borrar sus ${n} pagos` : ''}? Si solo las has vendido, puedes poner 0 acciones.`)) { if (editando && editando.empresa === emp) finEdicion(); guardar({accion:'empresaQuitar', empresa:emp}, `${emp} quitada.`); }
+});
+$('fEmp').addEventListener('submit', async e => {
+  e.preventDefault();
+  const nom = $('eNom').value.trim(), f = e.target; if (!nom) return;
+  if (await guardar({accion:'empresaNueva', empresa:nom, acciones:Math.max(0, Number($('eAcc').value) || 0)}, `Añadida ${nom}. Ahora puedes añadir sus pagos.`)) { f.reset(); if (!editando) $('pEmp').value = nom; }
+});
+$('fUsd').addEventListener('submit', e => { e.preventDefault(); guardar({accion:'cambio', eurusd:Number($('uVal').value)}, 'Cambio de divisa guardado.'); });
+
+// ---------- Registro ----------
+let LOG = [];
+function pintarLog() {
+  const q = $('lBusca').value.trim().toLowerCase();
+  const l = LOG.filter(x => !q || Object.values(x).join(' ').toLowerCase().includes(q));
+  $('logRows').innerHTML = l.map(x => `<div class="log"><div class="who">${esc(x.accion)} · ${esc(x.quien)}</div><div>${esc(x.detalle)}</div><div class="what">${esc(x.fecha)} · ${esc(x.lugar)} · ${esc(x.dispositivo)}</div></div>`).join('') || '<p>No hay nada que coincida.</p>';
+}
+$('lBusca').addEventListener('input', pintarLog);
+$('bLog').addEventListener('click', async () => {
+  ver('logView'); LOG = []; $('logRows').innerHTML = ''; $('lInfo').textContent = 'Cargando…';
+  try { const r = await llamar({accion:'registro'}); LOG = r.registro; $('lInfo').textContent = r.total > LOG.length ? `Últimas ${LOG.length} de ${r.total} anotaciones. Todas están en la hoja.` : `${r.total} anotaciones.`; pintarLog(); }
+  catch(e) { $('lInfo').textContent = 'No se ha podido cargar el registro. ' + textoError(e); }
+});
+$('lVolver').addEventListener('click', () => ver('app'));
+
+// ---------- Entrada ----------
+$('bAct').addEventListener('click', () => cargar(false));
+$('bCfg').addEventListener('click', () => { $('cMsg').textContent = ''; ver('cfg'); });
+$('cVolver').addEventListener('click', () => ver('app'));
+$('fCfg').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (ocupado) return;
+  const cred = {url:$('cUrl').value.trim(), clave:$('cClave').value, quien:$('cNom').value.trim()};
+  if (!SERVIDOR && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cred.url)) { $('cMsg').textContent = 'La dirección tiene que empezar por https://script.google.com/macros/s/ y acabar en /exec.'; return; }
+  ocupar(true); $('cMsg').textContent = 'Comprobando…';
+  try {
+    const d = await llamar({accion:'datos', entrada:true}, cred);
+    if (!SERVIDOR) store.set('div-url', cred.url);
+    store.set('div-clave', cred.clave); store.set('div-nombre', cred.quien);
+    ver('app'); recibir(d); $('cMsg').textContent = ''; estado('Actualizado a las ' + hora());
+  } catch(err) { $('cMsg').textContent = textoError(err); }
+  ocupar(false);
+});
+
+if (store.get('div-clave') && (SERVIDOR || store.get('div-url'))) {
+  try { BASE = JSON.parse(store.get('div-cache')); ver('app'); render(); pendientes(); } catch(e) { BASE = null; ver('app'); }
+  cargar(true);
+} else ver('cfg');
+}
+</script>
+</body>
+</html>
