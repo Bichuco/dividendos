@@ -152,6 +152,9 @@ body.busy .btn,body.busy .x,body.busy .ed{opacity:.6;pointer-events:none}
       <div class="panel">
         <h2 style="font-size:19px">Acciones que tengo</h2>
         <div id="holds"></div>
+        <div class="acts"><button class="btn" type="button" id="bImp">Importar de Trade Republic</button><input type="file" id="fCsv" accept=".csv,text/csv,text/comma-separated-values" hidden></div>
+        <p class="msg" id="iMsg" role="status">En la app de Trade Republic, exporta <b>todas</b> las transacciones en CSV y elige aquí el archivo. Se lee en este dispositivo: a la hoja solo van las empresas, las acciones y los dividendos que aceptes.</p>
+        <div id="iPrev" hidden></div>
         <form id="fEmp" style="margin-top:16px">
           <label>Empresa nueva<input id="eNom" required autocomplete="off" placeholder="Por ejemplo, Iberdrola"></label>
           <label>Acciones<input id="eAcc" type="number" min="0" step="any" required></label>
@@ -213,7 +216,7 @@ function render() {
   const CART = BASE.cartera;
   const acc = Object.fromEntries(CART.map(c => [c.empresa, Number(c.acciones) || 0]));
   const P = BASE.pagos.map(p => {
-    const f = parse(p.fecha), a = acc[p.empresa] ?? 0;
+    const f = parse(p.fecha), a = p.acc || (acc[p.empresa] ?? 0);
     const imp = p.divisa === 'USD' ? p.bpa * a / BASE.eurusd : p.bpa * a;
     const estado = (f < today && p.estado !== 'Pagado') ? 'Pagado' : p.estado;
     return {...p, f, imp, a, estado, cuenta: !p.excluir && a > 0};
@@ -429,7 +432,7 @@ let idPago = nuevoId();
 $('fPago').addEventListener('submit', async e => {
   e.preventDefault();
   const p = {id: editando ? editando.id : idPago, fecha:$('pFec').value, empresa:$('pEmp').value, estado:$('pEst').value, concepto:$('pCon').value.trim() || 'Dividendo',
-    bpa:Number($('pBpa').value), divisa:$('pDiv').value, nota:$('pNot').value.trim(), excluir: !!(editando && editando.excluir)};
+    bpa:Number($('pBpa').value), divisa:$('pDiv').value, nota:$('pNot').value.trim(), excluir: !!(editando && editando.excluir), acc: editando && editando.acc || 0};
   if (!p.fecha || !p.empresa || !(p.bpa > 0)) { aviso('Pon la fecha y un importe por acción mayor que cero.', true); return; }
   if (await guardar({accion:'pagoGuardar', nuevo:!editando, pago:p}, `Pago de ${p.empresa} guardado.`)) { if (!editando) idPago = nuevoId(); finEdicion(); }
 });
@@ -449,6 +452,113 @@ $('fEmp').addEventListener('submit', async e => {
   e.preventDefault();
   const nom = $('eNom').value.trim(), f = e.target; if (!nom) return;
   if (await guardar({accion:'empresaNueva', empresa:nom, acciones:Math.max(0, Number($('eAcc').value) || 0)}, `Añadida ${nom}. Ahora puedes añadir sus pagos.`)) { f.reset(); if (!editando) $('pEmp').value = nom; }
+});
+
+// ---------- Importar el CSV de Trade Republic ----------
+let IMP = null;
+const impMsg = (t, mal) => { $('iMsg').textContent = t; $('iMsg').classList.toggle('bad', !!mal); };
+const red = (n, d) => Math.round(n * 10**d) / 10**d;
+const fecha = s => s.split('-').reverse().join('/');
+function leerCsv(t) {
+  const filas = []; let fila = [], c = '', q = false;
+  t = t.replace(/^\uFEFF/, '');
+  for (let i = 0; i < t.length; i++) {
+    const x = t[i];
+    if (q) { if (x !== '"') c += x; else if (t[i+1] === '"') { c += x; i++; } else q = false; }
+    else if (x === '"') q = true;
+    else if (x === ',') { fila.push(c); c = ''; }
+    else if (x === '\n') { fila.push(c.replace(/\r$/, '')); filas.push(fila); fila = []; c = ''; }
+    else c += x;
+  }
+  if (c || fila.length) { fila.push(c); filas.push(fila); }
+  const cab = filas.shift() || [];
+  return {cab, filas: filas.filter(f => f.length === cab.length).map(f => Object.fromEntries(cab.map((k,i) => [k, f[i]])))};
+}
+function analizar(texto) {
+  const {cab, filas} = leerCsv(texto);
+  if (!['datetime','date','category','type','asset_class','name','symbol','shares','amount'].every(k => cab.includes(k))) throw new Error('Este archivo no es el CSV de transacciones de Trade Republic.');
+  filas.sort((x,y) => x.datetime < y.datetime ? -1 : x.datetime > y.datetime ? 1 : 0);
+  const val = {}, div = {};
+  for (const f of filas) {
+    // Solo acciones y fondos que reparten dividendos.
+    if (!f.symbol || !(f.asset_class === 'STOCK' || (f.asset_class === 'FUND' && /\(Dist\)/i.test(f.name)))) continue;
+    const v = val[f.symbol] ||= {isin: f.symbol, nombre: f.name, n: 0, max: 0}, sh = Number(f.shares) || 0;
+    v.nombre = f.name || v.nombre;
+    if (f.category !== 'CASH') { v.n += sh; v.max = Math.max(v.max, v.n); }
+    else if (f.type === 'DIVIDEND') {
+      if (sh > v.max + 0.001) throw new Error('Al archivo le faltan compras de ' + v.nombre + '. Expórtalo otra vez con todas las transacciones desde el principio.');
+      const d = div[f.symbol + f.date] ||= {isin: f.symbol, fecha: f.date, imp: 0, orig: 0, mon: '', acc: 0};
+      d.imp += Number(f.amount) || 0; d.acc = Math.max(d.acc, sh);
+      if (f.original_currency === 'USD' && Number(f.original_amount)) { d.orig += Number(f.original_amount); d.mon = 'USD'; }
+    }
+  }
+  const valores = Object.values(val).map(v => ({...v, n: red(v.n, 6)}));
+  const mal = valores.find(v => v.n < 0);
+  if (mal) throw new Error('Al archivo le faltan compras de ' + mal.nombre + '. Expórtalo otra vez con todas las transacciones desde el principio.');
+  if (!valores.length) throw new Error('El archivo no tiene compras de acciones.');
+  return {valores, div: Object.values(div).filter(d => d.imp > 0.004 && d.acc > 0), desde: filas[0].date, hasta: filas[filas.length-1].date};
+}
+function comparar(r) {
+  const libres = new Set(BASE.cartera.map(c => c.empresa)), donde = {}, cambios = [], dudas = [];
+  for (const v of r.valores) {
+    const c = BASE.cartera.find(c => c.isin === v.isin) || BASE.cartera.find(c => !c.isin && c.empresa.toLowerCase() === v.nombre.toLowerCase());
+    if (c) { v.c = c; donde[v.isin] = c.empresa; libres.delete(c.empresa); }
+  }
+  for (const v of r.valores) {
+    if (v.c) { if (v.c.acciones !== v.n || v.c.isin !== v.isin) cambios.push({empresa: v.c.empresa, isin: v.isin, acciones: v.n, antes: v.c.acciones}); }
+    else if (v.n > 0) dudas.push({isin: v.isin, empresa: v.nombre, acciones: v.n});
+  }
+  // Cada dividendo cobrado se empareja con el pago más cercano en fecha de esa empresa.
+  const pares = [];
+  for (const d of r.div) for (const p of BASE.pagos) {
+    if (p.excluir || p.empresa !== donde[d.isin]) continue;
+    const dias = Math.abs(parse(d.fecha) - parse(p.fecha)) / 864e5;
+    if (dias <= (p.acc ? 3 : p.estado === 'Aprobado' || p.estado === 'Estimado' ? 45 : 20)) pares.push({d, p, dias});
+  }
+  const cobros = [], hechos = new Set();
+  pares.sort((x,y) => x.dias - y.dias).forEach(({d,p}) => {
+    if (d.usado || hechos.has(p.id)) return;
+    d.usado = true; hechos.add(p.id);
+    if (!p.acc) cobros.push({id: p.id, empresa: p.empresa, fecha: d.fecha, acc: d.acc, divisa: d.mon || 'EUR', bpa: red((d.mon ? d.orig : d.imp) / d.acc, 4), imp: d.imp});
+  });
+  return {cambios, dudas, cobros, libres: [...libres]};
+}
+function cerrarImp() { IMP = null; $('iPrev').hidden = true; $('iPrev').innerHTML = ''; $('fCsv').value = ''; }
+$('bImp').addEventListener('click', () => { if (!ocupado) $('fCsv').click(); });
+$('fCsv').addEventListener('change', async () => {
+  const a = $('fCsv').files[0]; if (!a) return;
+  try {
+    const r = analizar(await a.text());
+    IMP = comparar(r);
+    const {cambios, dudas, cobros, libres} = IMP, rango = 'Movimientos del ' + fecha(r.desde) + ' al ' + fecha(r.hasta) + '.';
+    const faltan = libres.length && !dudas.length ? ' No salen en el archivo y no se tocan: ' + libres.join(', ') + '.' : '';
+    if (!cambios.length && !dudas.length && !cobros.length) { cerrarImp(); impMsg('Tu cartera ya coincide con Trade Republic. No hay nada que cambiar. ' + rango + faltan); return; }
+    impMsg(rango + ' Revisa los cambios antes de guardarlos.' + faltan);
+    const li = (k, i, t) => '<label class="log" style="display:flex;gap:10px;align-items:center"><input type="checkbox" checked data-' + k + '="' + i + '" style="width:22px;min-height:22px;flex:none"><span>' + t + '</span></label>';
+    $('iPrev').innerHTML = cambios.map((c,i) => li('c', i, '<b>' + esc(c.empresa) + '</b>: ' + (c.antes === c.acciones ? 'enlazar con ' + esc(c.isin) : 'de ' + num(c.antes) + ' a ' + num(c.acciones) + ' acciones'))).join('')
+      + dudas.map((d,i) => '<div class="log"><b>' + esc(d.empresa) + '</b>: ' + num(d.acciones) + ' acciones<select data-d="' + i + '" aria-label="Qué hacer con ' + esc(d.empresa) + '"><option value="+">Añadir como empresa nueva</option>'
+        + libres.map(e => '<option value="=' + esc(e) + '">Es ' + esc(e) + ', ya está en mi cartera</option>').join('') + '<option value="">No añadir</option></select></div>').join('')
+      + cobros.map((c,i) => li('p', i, 'Dividendo cobrado de <b>' + esc(c.empresa) + '</b> el ' + fecha(c.fecha) + ': ' + eur(c.imp) + ' brutos por ' + num(c.acc) + ' acciones')).join('')
+      + '<div class="acts"><button class="btn" type="button" id="iSi">Guardar cambios</button><button class="btn sec" type="button" id="iNo">Cancelar</button></div>';
+    $('iPrev').hidden = false;
+  } catch(e) { cerrarImp(); impMsg(e.message || 'No se ha podido leer el archivo.', true); }
+});
+$('iPrev').addEventListener('click', async e => {
+  if (e.target.id === 'iNo') { cerrarImp(); impMsg('No se ha cambiado nada.'); return; }
+  if (e.target.id !== 'iSi' || ocupado) return;
+  const si = k => i => $('iPrev').querySelector('[data-' + k + '="' + i + '"]').checked;
+  const cambios = IMP.cambios.filter((c,i) => si('c')(i)).map(({empresa, isin, acciones}) => ({empresa, isin, acciones}));
+  const usadas = [];
+  IMP.dudas.forEach((d,i) => {
+    const v = $('iPrev').querySelector('[data-d="' + i + '"]').value; if (!v) return;
+    if (v[0] === '=') usadas.push(v.slice(1));
+    cambios.push({empresa: v === '+' ? d.empresa : v.slice(1), isin: d.isin, acciones: d.acciones, nueva: v === '+'});
+  });
+  if (new Set(usadas).size !== usadas.length) { impMsg('Has elegido la misma empresa dos veces.', true); return; }
+  const cobros = IMP.cobros.filter((c,i) => si('p')(i)).map(({id, fecha, acc, divisa, bpa}) => ({id, fecha, acc, divisa, bpa}));
+  if (!cambios.length && !cobros.length) { cerrarImp(); impMsg('No se ha cambiado nada.'); return; }
+  if (await guardar({accion:'importar', cambios, cobros}, 'Cartera actualizada con Trade Republic.')) { cerrarImp(); impMsg('Cartera actualizada con Trade Republic.'); }
+  else impMsg($('aMsg').textContent, true);
 });
 
 // ---------- Registro ----------
