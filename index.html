@@ -124,7 +124,7 @@ body.busy .btn,body.busy .x,body.busy .ed{opacity:.6;pointer-events:none}
   <div class="top">
     <div>
       <h1 id="head">Calendario de dividendos</h1>
-      <p class="sub" id="sub">Importes brutos, antes de retenciones.</p>
+      <p class="sub" id="sub">Importes netos, después de retenciones.</p>
       <div class="panel">
         <h2 id="ctitle">Cobros por mes</h2>
         <div class="chart" id="chart"></div>
@@ -170,7 +170,8 @@ body.busy .btn,body.busy .x,body.busy .ed{opacity:.6;pointer-events:none}
           <label>Divisa<select id="pDiv"><option>EUR</option><option>USD</option></select></label>
           <label>Estado<select id="pEst"><option>Estimado</option><option>Aprobado</option><option>Confirmado</option><option>Pagado</option></select></label>
           <label>Concepto<input id="pCon" autocomplete="off" placeholder="Dividendo a cuenta 2026"></label>
-          <label class="w">Nota<input id="pNot" autocomplete="off"></label>
+          <label>Retención total (%)<input id="pRet" type="number" min="0" max="100" step="any" placeholder="Según el país"></label>
+          <label>Nota<input id="pNot" autocomplete="off"></label>
           <div class="w acts" style="margin-top:0"><button class="btn" type="submit" id="pBtn">Añadir pago</button><button class="btn sec" type="button" id="pCan" hidden>Cancelar</button></div>
         </form>
         <p class="msg" style="margin-top:12px">Para cambiar o borrar un pago, usa sus botones en la lista de pagos.</p>
@@ -201,6 +202,15 @@ const ESTADOS = ['Pagado','Confirmado','Aprobado','Estimado'];
 const ETQ = {Pagado:'Pagado',Confirmado:'Confirmado',Aprobado:'Aprobado (fecha aprox.)',Estimado:'Estimado'};
 const MES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const sum = a => a.reduce((s,p) => s + p.imp, 0);
+const sumB = a => a.reduce((s,p) => s + p.bruto, 0);
+// Retención total (país de origen y luego 19 % en España) según el país del ISIN, en %.
+// Un pago con otra retención la lleva escrita en su nota como "Retención 1,23 %".
+const RET = {ES:19, GB:19, US:31.15, FR:29.37, IT:40.06, PT:41.68, IE:39.25};
+const RE_RET = /\s*·?\s*Retención (\d+(?:[.,]\d+)?) ?%/i;
+const retNota = n => { const m = RE_RET.exec(n || ''); return m && Number(m[1].replace(',','.')) <= 100 ? Number(m[1].replace(',','.')) : null; };
+const sinRet = n => String(n || '').replace(RE_RET, '').trim();
+const retDe = emp => RET[String((BASE.cartera.find(c => c.empresa === emp) || {}).isin || 'ES').slice(0,2)] ?? 19;
+const n4 = n => num(Math.round(n * 1e4) / 1e4);
 
 const store = {
   get(k) { try { return localStorage.getItem(k) || ''; } catch(e) { return ''; } },
@@ -217,9 +227,10 @@ function render() {
   const acc = Object.fromEntries(CART.map(c => [c.empresa, Number(c.acciones) || 0]));
   const P = BASE.pagos.map(p => {
     const f = parse(p.fecha), a = p.acc || (acc[p.empresa] ?? 0);
-    const imp = p.divisa === 'USD' ? p.bpa * a / BASE.eurusd : p.bpa * a;
+    const bruto = p.divisa === 'USD' ? p.bpa * a / BASE.eurusd : p.bpa * a;
+    const ret = retNota(p.nota) ?? retDe(p.empresa), imp = bruto * (1 - ret / 100);
     const estado = (f < today && p.estado !== 'Pagado') ? 'Pagado' : p.estado;
-    return {...p, f, imp, a, estado, cuenta: !p.excluir && a > 0};
+    return {...p, f, imp, bruto, ret, a, estado, cuenta: !p.excluir && a > 0};
   }).sort((x,y) => x.f - y.f);
 
   const futuros = P.filter(p => p.cuenta && p.f >= today);
@@ -229,7 +240,7 @@ function render() {
   $('head').textContent = resto.length
     ? `Te quedan ${eur0(sum(resto))} por cobrar este año y unos ${eur0(sum(sig))} en ${year+1}`
     : `Unos ${eur0(sum(sig))} previstos en ${year+1}`;
-  $('sub').textContent = `Importes brutos, antes de retenciones. Dólares pasados a euros a ${num(BASE.eurusd)} $/€${BASE.fechaCambio ? ', cambio del ' + BASE.fechaCambio.split('-').reverse().join('/') : ''}.`;
+  $('sub').textContent = `Importes netos: lo que te llega después de retenciones. Dólares pasados a euros a ${num(BASE.eurusd)} $/€${BASE.fechaCambio ? ', cambio del ' + BASE.fechaCambio.split('-').reverse().join('/') : ''}.`;
 
   const nx = futuros[0];
   if (nx) {
@@ -242,8 +253,8 @@ function render() {
 
   const conf = sig.filter(p => p.estado !== 'Estimado');
   $('kpis').innerHTML = [
-    [`Pendiente ${year}`, eur(sum(resto)), `${resto.length} pagos`],
-    [`Previsto ${year+1}`, eur(sum(sig)), `${sig.length} pagos`],
+    [`Pendiente ${year}`, eur(sum(resto)), `${resto.length} pagos · ${eur(sumB(resto))} brutos`],
+    [`Previsto ${year+1}`, eur(sum(sig)), `${sig.length} pagos · ${eur(sumB(sig))} brutos`],
     [`${year+1} ya asegurado`, eur(sum(conf)), `confirmado o aprobado, ${sum(sig) ? Math.round(sum(conf)/sum(sig)*100) : 0} %`]
   ].map(([l,v,s]) => `<div class="kpi"><span>${l}</span><div class="big">${v}</div><span>${s}</span></div>`).join('');
 
@@ -271,7 +282,7 @@ function render() {
     return `<div class="month"><h3>${nm[0].toUpperCase()+nm.slice(1)} · ${eur(sum(g.filter(p=>p.cuenta)))}</h3>${g.map(p => `
       <div class="row${p===nx?' next':''}${p.cuenta?'':' off'}">
         <div class="day">${p.f.getDate()}<small>${MES[p.f.getMonth()]}</small></div>
-        <div><div class="who">${esc(p.empresa)}</div><div class="what">${esc(p.concepto)} · ${esc(num(p.bpa))} ${p.divisa==='USD'?'$':'€'} × ${esc(num(p.a))} acc.</div>${p.nota?`<div class="note">${esc(p.nota)}</div>`:''}${p.a ? '' : '<div class="note">No tienes acciones de esta empresa</div>'}</div>
+        <div><div class="who">${esc(p.empresa)}</div><div class="what">${esc(p.concepto)} · ${esc(num(p.bpa))} ${p.divisa==='USD'?'$':'€'} × ${esc(n4(p.a))} acc.</div><div class="what">${eur(p.bruto)} brutos − ${esc(num(p.ret))} % de retención</div>${sinRet(p.nota)?`<div class="note">${esc(sinRet(p.nota))}</div>`:''}${p.a ? '' : '<div class="note">No tienes acciones de esta empresa</div>'}</div>
         <div class="r"><div class="amt">${eur(p.imp)}</div><div class="st"><i class="c-${p.estado}"></i>${ETQ[p.estado]}</div><div class="bts"><button class="ed" type="button" data-edita="${esc(p.id)}">Editar</button><button class="x" type="button" data-borra="${esc(p.id)}" aria-label="Borrar este pago">×</button></div></div>
       </div>`).join('')}</div>`;
   }).join('') || '<p>No hay pagos.</p>';
@@ -288,7 +299,7 @@ function render() {
   if (empresas.includes(prev)) sel.value = prev;
 
   $('uTxt').textContent = `Cambio del dólar: ${num(BASE.eurusd)} $ por euro. ${BASE.fechaCambio ? 'Se actualiza solo una vez al día. Última vez: ' + BASE.fechaCambio.split('-').reverse().join('/') + '.' : 'Aún no se ha podido actualizar.'}`;
-  $('foot').textContent = 'Los pagos con fecha pasada se muestran como pagados. "Estimado" significa que la empresa aún no lo ha anunciado.';
+  $('foot').textContent = 'La retención es una estimación según el país de cada empresa; si un cobro no coincide, corrígela con Editar. Los pagos con fecha pasada se muestran como pagados. "Estimado" significa que la empresa aún no lo ha anunciado.';
 }
 
 // eventos
@@ -425,6 +436,7 @@ $('rows').addEventListener('click', e => {
   if (!BASE.cartera.some(c => c.empresa === p.empresa)) { estado(`${p.empresa} no está en tu cartera. Añádela para poder editar sus pagos.`, true); scrollTo(0,0); return; }
   editando = p;
   for (const [id,k] of [['pEmp','empresa'],['pFec','fecha'],['pBpa','bpa'],['pDiv','divisa'],['pEst','estado'],['pCon','concepto'],['pNot','nota']]) $(id).value = p[k];
+  $('pNot').value = sinRet(p.nota); $('pRet').value = retNota(p.nota) ?? '';
   $('pTit').textContent = 'Editar pago de ' + p.empresa; $('pBtn').textContent = 'Guardar cambios'; $('pCan').hidden = false; aviso('');
   $('pTit').scrollIntoView({block:'start'});
 });
@@ -432,7 +444,7 @@ let idPago = nuevoId();
 $('fPago').addEventListener('submit', async e => {
   e.preventDefault();
   const p = {id: editando ? editando.id : idPago, fecha:$('pFec').value, empresa:$('pEmp').value, estado:$('pEst').value, concepto:$('pCon').value.trim() || 'Dividendo',
-    bpa:Number($('pBpa').value), divisa:$('pDiv').value, nota:$('pNot').value.trim(), excluir: !!(editando && editando.excluir), acc: editando && editando.acc || 0};
+    bpa:Number($('pBpa').value), divisa:$('pDiv').value, nota:[$('pNot').value.trim(), $('pRet').value === '' ? '' : 'Retención ' + num(Number($('pRet').value)) + ' %'].filter(Boolean).join(' · '), excluir: !!(editando && editando.excluir), acc: editando && editando.acc || 0};
   if (!p.fecha || !p.empresa || !(p.bpa > 0)) { aviso('Pon la fecha y un importe por acción mayor que cero.', true); return; }
   if (await guardar({accion:'pagoGuardar', nuevo:!editando, pago:p}, `Pago de ${p.empresa} guardado.`)) { if (!editando) idPago = nuevoId(); finEdicion(); }
 });
